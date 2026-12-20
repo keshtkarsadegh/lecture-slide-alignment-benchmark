@@ -138,8 +138,11 @@ written as LaTeX macros into `tables/numbers.tex` so the text quotes none by han
   the same resamples; per method the 2.5 and 97.5 percentiles of its mean and of rank 1's
   mean minus its own (a paired difference), from step 13's per-lecture tables;
 - **paired tests** (`tables/tab_significance.tex`): per method a two-sided paired t-test
-  of rank 1's per-lecture accuracy minus its own over the test lectures, with Holm's
-  correction over the 30 comparisons at the 5 % level (the same per-lecture tables);
+  of rank 1's per-lecture accuracy minus its own over the test lectures (paired, because
+  every method is run on the same lectures), with Holm's correction over the 30
+  comparisons at the 5 % level (the same per-lecture tables); columns: accuracy, mean
+  difference, lectures higher, the t statistic (mean difference over its standard error,
+  139 degrees of freedom), p and whether it holds after the correction;
 - **error distance** (`tables/tab_severity.tex`): per method, pooled over the test units
   of `data/final/predictions/`, the wrong units as a share of all units, the share of
   the wrong units one slide from their true slide, and their mean distance in slides;

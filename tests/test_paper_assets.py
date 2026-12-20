@@ -8,7 +8,9 @@ lecture is chosen among made-up lectures, and nothing is drawn.
 
 from __future__ import annotations
 
+import math
 import re
+import statistics
 import tomllib
 
 import pytest
@@ -665,6 +667,9 @@ def test_paired_t_matches_the_hand_computed_p():
     assert P.paired_t([0.5, -0.2, 0.3]) == pytest.approx(0.4380485130509837, abs=1e-6)
     assert P.paired_t([-1.0, -2.0, -3.0, -4.0]) == pytest.approx(P.paired_t([1.0, 2.0, 3.0, 4.0]))
     assert P.paired_t([0.0, 0.0, 0.0]) == 1.0 and P.paired_t([2.0, 2.0]) == 0.0
+    assert P.t_statistic([1.0, 2.0, 3.0, 4.0]) == pytest.approx(2.5 / (math.sqrt(5 / 3) / 2))
+    assert P.t_statistic([-1.0, -2.0, -3.0, -4.0]) == pytest.approx(-3.8729833)
+    assert P.t_statistic([0.0, 0.0, 0.0]) == 0.0 and P.t_statistic([2.0, 2.0]) == math.inf
     assert P.reg_beta(1.0, 1.0, 0.3) == pytest.approx(0.3)             # the uniform CDF
     assert P.reg_beta(2.0, 3.0, 0.4) == pytest.approx(0.5248)            # 1 - P(Bin(4, .4) <= 1)
 
@@ -689,12 +694,20 @@ def test_significance_table_and_its_check():
     for r in sd["rows"][1:]:
         assert r["diff"] == pytest.approx(acc[sd["ref"]] - acc[r["method"]])
         assert 0 <= r["p"] <= 1 and 0 <= r["higher"] <= sd["n"]
+        # t is the mean difference over its standard error, sd / sqrt(n)
+        diffs = [a - b for a, b in zip(P.lecture_accuracies(d)[sd["ref"]],
+                                       P.lecture_accuracies(d)[r["method"]])]
+        se = statistics.stdev(diffs) / math.sqrt(sd["n"])
+        assert r["t"] == pytest.approx(statistics.mean(diffs) / se)
     text = P.tab_significance(sd)
     assert balanced(text) and r"\label{tab:significance}" in text
     body = text.split(r"\midrule")[1].split(r"\bottomrule")[0].strip().splitlines()
-    assert len(body) == len(METHODS) == 31 and all(line.count(" & ") == 5 for line in body)
+    assert len(body) == len(METHODS) == 31 and all(line.count(" & ") == 6 for line in body)
     assert body[0].startswith(P.tex(P.N.method_name(sd["ref"])))
-    assert body[0].endswith(r"-- & -- & -- & -- \\")
+    assert body[0].endswith(r"-- & -- & -- & -- & -- \\")
+    t1 = f"{sd['rows'][1]['t']:.2f}".replace("-", "$-$")
+    assert body[1].split(" & ")[4] == t1
+    assert f"on {sd['n'] - 1} degrees of freedom" in text
     assert all(line.endswith((r"yes \\", r"no \\")) for line in body[1:])
     vals = P.significance_numbers(sd, [r["method"] for r in ranked][:P.TOP_BAND])
     assert vals["SigTests"] == "30"

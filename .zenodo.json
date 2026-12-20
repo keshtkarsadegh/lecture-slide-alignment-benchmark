@@ -1,0 +1,21 @@
+{
+  "upload_type": "software",
+  "title": "Lecture slide alignment benchmark: code and data for an experimental comparison of 31 transcript-to-slide alignment methods",
+  "creators": [
+    {
+      "name": "Keshtkar, Sadegh",
+      "affiliation": "University of Göttingen",
+      "orcid": "0000-0002-4683-0136"
+    }
+  ],
+  "license": "MIT",
+  "description": "A benchmark of 31 methods that align lecture transcripts to slides, with 8 similarity scorers, on four public corpora (MaViLS, M3AV, MCD, Slide-Highlight). The repository holds the code of the whole pipeline, from corpus download to the paper's tables and figures, and the data the project created (the M3AV split, the selected lectures, the lecture attributes and categories, the importance labels, the tuning and final-run tables, every method's predicted slide per unit, the similarity tables, the analysis tables and the LLM answer cache). The code is under the MIT licence and the data under CC BY 4.0; the corpora themselves are not included and keep their own licences.",
+  "keywords": [
+    "lecture videos",
+    "slide alignment",
+    "transcript alignment",
+    "benchmark",
+    "sequence alignment",
+    "large language models"
+  ]
+}

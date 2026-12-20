@@ -1467,20 +1467,30 @@ def reg_beta(a: float, b: float, x: float) -> float:
     return 1 - front * _beta_cf(b, a, 1 - x) / b
 
 
-def paired_t(diffs: Sequence[float]) -> float:
-    """The two-sided p-value of the paired t-test of the per-lecture differences against
-    a mean of 0: t = mean / (sd / sqrt(n)) on n - 1 degrees of freedom, and
-    P(|T| >= |t|) = I_{df / (df + t^2)}(df / 2, 1 / 2). Differences that are all equal
-    have no spread: p is 1 if they are 0 and 0 otherwise."""
+def t_statistic(diffs: Sequence[float]) -> float:
+    """The paired t statistic of the per-lecture differences against a mean of 0:
+    t = mean / (sd / sqrt(n)), the mean difference in units of its standard error, on
+    n - 1 degrees of freedom. Differences that are all equal have no spread: t is 0 if
+    they are 0 and an infinity of their sign otherwise."""
     n = len(diffs)
     if n < 2:
         raise ValueError("a paired t-test needs at least two lectures")
     mean = statistics.mean(diffs)
     sd = statistics.stdev(diffs)
     if sd == 0:
-        return 1.0 if mean == 0 else 0.0
-    t = mean / (sd / math.sqrt(n))
-    df = n - 1
+        return 0.0 if mean == 0 else math.copysign(math.inf, mean)
+    return mean / (sd / math.sqrt(n))
+
+
+def paired_t(diffs: Sequence[float]) -> float:
+    """The two-sided p-value of the paired t-test of the per-lecture differences against
+    a mean of 0: with t of t_statistic on df = n - 1 degrees of freedom,
+    P(|T| >= |t|) = I_{df / (df + t^2)}(df / 2, 1 / 2). Differences that are all equal
+    have no spread: p is 1 if they are 0 and 0 otherwise."""
+    t = t_statistic(diffs)
+    if math.isinf(t):
+        return 0.0
+    df = len(diffs) - 1
     return reg_beta(df / 2, 0.5, df / (df + t * t))
 
 
@@ -1501,19 +1511,19 @@ def holm(ps: Sequence[float], alpha: float = SIG_ALPHA) -> list[bool]:
 def significance_data(d: Mapping[str, Any], alpha: float = SIG_ALPHA) -> dict[str, Any]:
     """Per method in Q1's order: Q1's accuracy and, against rank 1 ("ref") on the same
     test lectures, the mean of rank 1's accuracy minus the method's (points), the
-    lectures where the method is the more accurate, the paired t-test's p and whether
+    lectures where the method is the more accurate, the paired t statistic, its p and whether
     it holds after Holm's correction over the other methods (None for rank 1). The same
     per-lecture accuracies as the bootstrap, so the two appendix tables pair alike."""
     acc = lecture_accuracies(d)
     q1 = sorted(d["q1"], key=lambda r: r["rank"])
     ref = q1[0]["method"]
     rows = [{"method": r["method"], "accuracy": r["accuracy"], "diff": None,
-             "higher": None, "p": None, "significant": None} for r in q1]
+             "higher": None, "t": None, "p": None, "significant": None} for r in q1]
     others = [r for r in rows if r["method"] != ref]
     for r in others:
         diffs = [a - b for a, b in zip(acc[ref], acc[r["method"]])]
         r.update(diff=statistics.mean(diffs), higher=sum(x < 0 for x in diffs),
-                 p=paired_t(diffs))
+                 t=t_statistic(diffs), p=paired_t(diffs))
     for r, sig in zip(others, holm([r["p"] for r in others], alpha)):
         r["significant"] = sig
     return {"ref": ref, "rows": rows, "n": len(acc[ref]), "alpha": alpha}
@@ -1559,23 +1569,27 @@ def tab_significance(sd: Mapping[str, Any]) -> str:
     k = sum(r["diff"] is not None for r in sd["rows"])
     body = [row(["Method", head_cell("Accuracy", "(\\%)"),
                  head_cell("Mean", "difference", "(points)"),
-                 head_cell("Lectures", "higher", f"(of {n})"), "$p$", "Significant"]),
+                 head_cell("Lectures", "higher", f"(of {n})"), "$t$", "$p$", "Significant"]),
             r"\midrule"]
     for r in sd["rows"]:
-        test = (["--"] * 4 if r["diff"] is None else
-                [signed(r["diff"]), _int(r["higher"]), p_value(r["p"]),
-                 "yes" if r["significant"] else "no"])
+        test = (["--"] * 5 if r["diff"] is None else
+                [signed(r["diff"]), _int(r["higher"]), f"{r['t']:.2f}".replace("-", "$-$"),
+                 p_value(r["p"]), "yes" if r["significant"] else "no"])
         body.append(row([tex(N.method_name(r["method"])), f"{r['accuracy']:.1f}", *test]))
     cap = (f"Paired tests against {ref} over the {n} test lectures: a two-sided paired "
-           f"$t$-test of the per-lecture accuracy, {ref}'s minus the method's, with Holm's "
+           f"$t$-test of the per-lecture accuracy, {ref}'s minus the method's (paired, "
+           "because every method is run on the same lectures), with Holm's "
            f"correction for the {k} comparisons at the {100 * sd['alpha']:g}\\,\\% level. "
            "Accuracy: the mean accuracy of Table~\\ref{tab:q1}. Mean difference: the mean of "
            f"the per-lecture differences, {ref} minus the method, in points. Lectures higher: "
-           f"the test lectures on which the method is more accurate than {ref}. $p$: the "
-           "test's p-value before the correction. Significant: yes, the difference holds "
-           "after the correction; no, it does not. Methods in the order of "
+           f"the test lectures on which the method is more accurate than {ref}. $t$: the "
+           "paired $t$ statistic, the mean difference divided by its standard error (the "
+           f"standard deviation of the per-lecture differences over $\\sqrt{{{n}}}$), on {n - 1} "
+           "degrees of freedom. $p$: the test's p-value before the correction. Significant: "
+           "yes, the difference holds after the correction; no, it does not. Methods in the "
+           "order of "
            "Table~\\ref{tab:q1}.")
-    return table_env(cap, "tab:significance", "@{}lrrrrr@{}", body, tabcolsep=APPENDIX_SEP)
+    return table_env(cap, "tab:significance", "@{}lrrrrrr@{}", body, tabcolsep=APPENDIX_SEP)
 
 
 def severity(ud: Mapping[str, Any]) -> dict[str, dict[str, float]]:
